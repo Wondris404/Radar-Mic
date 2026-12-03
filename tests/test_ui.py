@@ -64,3 +64,30 @@ def test_hardware_mayday_survives_serial_failure_reconnect_and_mode_change(monke
     w.render_state()
     assert not w.alert.text()
     w.close()
+
+
+def test_chart_redraws_only_when_samples_change(monkeypatch):
+    from collections import deque
+    from radar_mic.app import Chart
+
+    app = QApplication.instance() or QApplication([])
+    samples = deque([10, 20], maxlen=2)
+    chart = Chart(samples, 0, 100, 'Samples')
+    redraws = []
+    monkeypatch.setattr(chart, 'update', lambda: redraws.append(chart._plotted_values))
+
+    for _ in range(10):
+        chart.set_values(samples)
+    assert redraws == []
+
+    samples.append(None)
+    chart.set_values(samples)
+    chart.set_values(samples)
+    replacement = deque([20, None], maxlen=2)
+    chart.set_values(replacement)
+    assert chart.values is replacement
+    assert redraws == [(20, None)]
+
+    replacement.clear()
+    chart.set_values(replacement)
+    assert redraws == [(20, None), ()]
