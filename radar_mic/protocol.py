@@ -97,17 +97,24 @@ class LineDecoder:
 
     def feed(self, data: bytes):
         lines = []
-        for byte in data:
-            if byte == 10:
-                if not self.discard:
-                    line = self.buffer.removesuffix(b"\r")
-                    if len(line) <= MAX_LINE:
-                        lines.append(line.decode("ascii", errors="replace"))
-                self.buffer.clear()
-                self.discard = False
-            elif not self.discard:
-                self.buffer.append(byte)
-                if len(self.buffer) > MAX_LINE + 1:
+        start = 0
+        while start < len(data):
+            end = data.find(b"\n", start)
+            stop = len(data) if end == -1 else end
+            if not self.discard:
+                # Check the length before copying so oversized chunks stay bounded.
+                if len(self.buffer) + stop - start > MAX_LINE + 1:
                     self.buffer.clear()
                     self.discard = True
+                else:
+                    self.buffer.extend(data[start:stop])
+            if end == -1:
+                break
+            if not self.discard:
+                line = self.buffer.removesuffix(b"\r")
+                if len(line) <= MAX_LINE:
+                    lines.append(line.decode("ascii", errors="replace"))
+            self.buffer.clear()
+            self.discard = False
+            start = end + 1
         return lines
