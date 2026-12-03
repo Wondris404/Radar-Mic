@@ -58,7 +58,16 @@ class Chart(QWidget):
     def __init__(self, values, low, high, label):
         super().__init__()
         self.values, self.low, self.high, self.label = values, low, high, label
+        self._plotted_values = tuple(values)
         self.setMinimumHeight(85)
+
+    def set_values(self, values):
+        self.values = values
+        # The source deque can mutate in place; compare a bounded snapshot.
+        plotted = tuple(values)
+        if plotted != self._plotted_values:
+            self._plotted_values = plotted
+            self.update()
 
     def paintEvent(self, event):
         p = QPainter(self)
@@ -67,12 +76,13 @@ class Chart(QWidget):
         p.drawText(8, 16, self.label)
         p.setPen(QPen(GREEN, 1.5))
         prev = None
-        values = list(self.values)
+        values = self._plotted_values
+        last_index = max(1, len(values) - 1)
         for i, value in enumerate(values):
             if value is None:
                 prev = None
                 continue
-            point = QPointF(8 + i / max(1, len(values)-1) * (self.width()-16),
+            point = QPointF(8 + i / last_index * (self.width()-16),
                             self.height()-8 - (value-self.low)/(self.high-self.low)*(self.height()-34))
             if prev is not None: p.drawLine(prev, point)
             prev = point
@@ -335,10 +345,10 @@ class Window(QMainWindow):
         if s.calibration.near <= s.calibration.far: proximity = "UNKNOWN (invalid calibration thresholds)"
         self.info.setText(f"{'LINK ACTIVE' if s.link else 'AIRCRAFT SIGNAL LOST'}\nLast event: {s.last_message}\nRSSI: {s.rssi if s.link else '—'} dBm • {proximity}\nRTT latest: {rtt}\nPacket loss: {loss}\nLast seen: {s.last_seen}\nSource: radio • link metrics only; RTT is not distance")
         self.status.setText(f"Sensor: {s.sensor} • confidence: {'direct, beam/range limited' if s.distance is not None else 'no valid measurement'} • Heartbeat: {'OK' if heartbeat else 'MISSING'} • radio group 47 / band 7")
-        self.sonar_chart.values = s.distances
-        self.rssi_chart.values = s.signals
+        self.sonar_chart.set_values(s.distances)
+        self.rssi_chart.set_values(s.signals)
         self.radar.phase += .05
-        self.radar.update(); self.sonar_chart.update(); self.rssi_chart.update()
+        self.radar.update()
 
     def closeEvent(self, event):
         self.timer.stop()
